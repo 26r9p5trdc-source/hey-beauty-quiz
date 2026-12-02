@@ -1,3 +1,4 @@
+const { timingSafeEqual } = require("node:crypto");
 // HEY BEAUTY — Telegram notifications
 // Secure preparation: sending remains disabled.
 
@@ -281,6 +282,15 @@ exports.handler = async function (event) {
     return reply(400, { error: "Invalid JSON" });
   }
 
+  const expected = process.env.QUIZ_ACCESS_CODE;
+  if (!expected) return reply(503, { error: "Access unavailable" });
+  const supplied = typeof data?.accessCode === "string" ? data.accessCode : "";
+  const a = Buffer.from(supplied), b = Buffer.from(expected);
+  if (a.length !== b.length || !timingSafeEqual(a, b)) {
+    return reply(401, { error: "Invalid access code" });
+  }
+  if (data.event === "unlock") return reply(200, { ok: true });
+
   if (
     !data ||
     typeof data !== "object" ||
@@ -349,6 +359,7 @@ try {
 };
 // Limit requests to this function by IP address.
 exports.config = {
+  path: "/.netlify/functions/telegram",
   rateLimit: {
     windowLimit: 30,
     windowSize: 60,

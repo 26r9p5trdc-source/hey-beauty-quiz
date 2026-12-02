@@ -50,6 +50,26 @@ const Q = i => {
   };
 };
 
+let accessCode = '';
+let unlocking = false;
+function accessScreen() {
+  const hu = lang === 'hu';
+  app.innerHTML = `${switcher()}<div class="eyebrow">🔐 ${hu?'Csak neked':'For your eyes only'}</div><h1>HEY BEAUTY… 😈❤️</h1><p>${hu?'Írd be a titkos hozzáférési kódot.':'Enter your secret access code.'}</p><form id="gate"><label for="access">${hu?'Hozzáférési kód':'Access code'}</label><input class="hint" style="min-height:0" id="access" type="password" required maxlength="256" autocomplete="off"><p id="gateStatus" role="status" class="muted"></p><button class="btn" id="unlockGate" type="submit">${hu?'Feloldás ❤️':'Unlock ❤️'}</button></form>`;
+  bindLanguage();
+  document.getElementById('gate').onsubmit = async e => {
+    e.preventDefault(); if(unlocking)return;
+    const code = document.getElementById('access').value;
+    const status = document.getElementById('gateStatus');
+    const button = document.getElementById('unlockGate');
+    unlocking=true; button.disabled=true;
+    try {
+      const r=await fetch('/.netlify/functions/telegram',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({event:'unlock',accessCode:code})});
+      if(r.ok){accessCode=code;render();}
+      else status.textContent=r.status===401?(hu?'Hibás kód.':'Incorrect code.'):(hu?'Próbáld újra később.':'Please try again later.');
+    } catch {status.textContent=hu?'Kapcsolati hiba.':'Connection error.';}
+    finally {unlocking=false;button.disabled=false;}
+  };
+}
 async function notify(payload) {
   if (!shared) return;
 
@@ -57,7 +77,7 @@ async function notify(payload) {
     const response = await fetch('/.netlify/functions/telegram', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({...payload, sessionId})
+      body: JSON.stringify({...payload, sessionId, accessCode})
     });
 
     if (!response.ok) deliveryErrors++;
@@ -70,7 +90,7 @@ function switcher(){return `<div class="languages" role="group" aria-label="Lang
 function bindLanguage(){document.getElementById('en').onclick=()=>setLang('en');document.getElementById('hu').onclick=()=>setLang('hu')}
 function setLang(l){if(l===lang)return;let hint=document.getElementById('hint');if(hint&&hint.value.trim())hints[idx]=hint.value.slice(0,600);lang=l;document.documentElement.lang=l;render()}
 function interlude(){const texts=lang==='hu'?{5:['🔮','A MÚLT CSAK A KEZDET','Most Beauty néhány titkot is elárul… 😈'],10:['💋','FELOLDVA: A PAJKOS FEJEZET','Még öt kérdés. És talán néhány merész vallomás… 🔥']}:{5:['🔮','THE PAST IS ONLY THE BEGINNING','Now comes the part where Beauty reveals a few secrets… 😈'],10:['💋','UNLOCKED: THE NAUGHTY CHAPTER','Five more questions. And perhaps a few dangerous confessions… 🔥']};const t=texts[idx];app.innerHTML=`${switcher()}<div class="eyebrow">${T().chapter}</div><div class="secret">${t[0]}</div><h2 class="secret-title">${t[1]}</h2><p class="secret-note">${t[2]}</p><button class="btn secret-btn" id="unlock">${T().unlock}</button>`;bindLanguage();document.getElementById('unlock').onclick=()=>{interludeSeen[idx]=true;render()}}
-function render(){fill.style.width=`${Math.max(0,idx)/questions.length*100}%`;if(idx===-1){app.innerHTML=`${switcher()}<div class="eyebrow">${T().private}</div><h1>HEY BEAUTY… 😈❤️</h1><p class="sub">${T().subtitle}</p><p>${T().intro}</p><div class="feedback"><b>${T().before}</b><p>${T().consent}</p></div><div class="choices"><button class="choice" id="yes">${T().share}</button><button class="choice" id="no">${T().alone}</button></div><p class="muted">${T().warning}</p>`;bindLanguage();document.getElementById('yes').onclick=()=>begin(true);document.getElementById('no').onclick=()=>begin(false);return}if(idx>=questions.length){finale();return}if((idx===5||idx===10)&&!interludeSeen[idx]){interlude();return}const q=Q(idx);app.innerHTML=`${switcher()}<div class="eyebrow">${T().question} ${idx+1} ${T().of} ${questions.length}</div><div class="stage">${idx<5?T().memories:idx<10?T().temptations:T().reveal}</div><h2>${escapeHtml(q.title)}</h2><p>${escapeHtml(q.prompt)}</p><div class="choices" id="choices">${q.opts.map((o,i)=>`<button class="choice ${answers[idx]===i?'selected':''}" data-i="${i}" ${afterChoice?'disabled':''}><b>${String.fromCharCode(65+i)}.</b> ${nl(o)}</button>`).join('')}</div><div id="after"></div>`;bindLanguage();if(afterChoice){showAfter();return}document.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>choose(+b.dataset.i))}
+function render(){if(!accessCode){accessScreen();return;}fill.style.width=`${Math.max(0,idx)/questions.length*100}%`;if(idx===-1){app.innerHTML=`${switcher()}<div class="eyebrow">${T().private}</div><h1>HEY BEAUTY… 😈❤️</h1><p class="sub">${T().subtitle}</p><p>${T().intro}</p><div class="feedback"><b>${T().before}</b><p>${T().consent}</p></div><div class="choices"><button class="choice" id="yes">${T().share}</button><button class="choice" id="no">${T().alone}</button></div><p class="muted">${T().warning}</p>`;bindLanguage();document.getElementById('yes').onclick=()=>begin(true);document.getElementById('no').onclick=()=>begin(false);return}if(idx>=questions.length){finale();return}if((idx===5||idx===10)&&!interludeSeen[idx]){interlude();return}const q=Q(idx);app.innerHTML=`${switcher()}<div class="eyebrow">${T().question} ${idx+1} ${T().of} ${questions.length}</div><div class="stage">${idx<5?T().memories:idx<10?T().temptations:T().reveal}</div><h2>${escapeHtml(q.title)}</h2><p>${escapeHtml(q.prompt)}</p><div class="choices" id="choices">${q.opts.map((o,i)=>`<button class="choice ${answers[idx]===i?'selected':''}" data-i="${i}" ${afterChoice?'disabled':''}><b>${String.fromCharCode(65+i)}.</b> ${nl(o)}</button>`).join('')}</div><div id="after"></div>`;bindLanguage();if(afterChoice){showAfter();return}document.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>choose(+b.dataset.i))}
 function begin(allow){shared=allow;sessionId=(crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random()).slice(0,64);idx=0;render()}
 function choose(n){if(afterChoice)return;answers[idx]=n;afterChoice=true;const q=questions[idx];void notify({event:'answer',question:idx+1,choice:n});if(q.correct!==undefined&&n===q.correct)sparkle(14);else if(idx===14)sparkle(20);render()}
 function showAfter() {
